@@ -15,9 +15,10 @@ const LABELS = {
   'huawei-noah': "Huawei Noah's Ark", tensorflow: 'TensorFlow', pytorch: 'PyTorch',
 };
 const label = owner => (Object.entries(LABELS).find(([k]) => k.toLowerCase() === owner.toLowerCase()) || [, owner])[1];
-// Closed without a merge on GitHub because the maintainers copied the change in themselves
-// (copybara commits 131ab9e and 75ada2f in alphafold3, 55c6332 in mujoco; 6888b0e in DALI). Search cannot see these.
-const APPLIED = ['google-deepmind/alphafold3#765', 'google-deepmind/alphafold3#766', 'google-deepmind/mujoco#3301', 'NVIDIA/DALI#6604'];
+// Closed without a merge on GitHub because the maintainers copied or bot-landed the change themselves
+// (copybara commits 131ab9e and 75ada2f in alphafold3, 55c6332 in mujoco; 6888b0e in DALI;
+// `@pytorchbot merge -i` commit 05aa5e89db in pytorch). Search cannot see these.
+const APPLIED = ['google-deepmind/alphafold3#765', 'google-deepmind/alphafold3#766', 'google-deepmind/mujoco#3301', 'NVIDIA/DALI#6604', 'pytorch/pytorch#205939'];
 // The organisations with a row of their own, in this order; every other one is counted in the last row.
 const TOP = ['google-deepmind', 'NVIDIA', 'QwenLM'];
 const OTHERS = 'TensorFlow, PyTorch, NASA, Apache and others';
