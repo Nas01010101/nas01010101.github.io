@@ -5,7 +5,7 @@ test('every organisation gets a row, sorted by merged PRs then name, with no cat
   const applied = org => APPLIED.filter(s => s.startsWith(`${org}/`)).length;
   const rows = tally(['NVIDIA/warp', 'NVIDIA/warp', 'dora-rs/dora', 'apache/brpc', 'foo/bar', 'Nas01010101/compass', 'EduTech-Interactive/x', 'dirobot/site', 'DIROBOTS/site', 'DiRobots/x']);
   const merged = Object.fromEntries(rows.map(r => [r.label, r.merged]));
-  assert.deepStrictEqual(merged, { 'Google DeepMind': applied('google-deepmind'), NVIDIA: 2 + applied('NVIDIA'), Apache: 1, 'dora-rs': 1, foo: 1 });
+  assert.deepStrictEqual(merged, { 'Google DeepMind': applied('google-deepmind'), NVIDIA: 2 + applied('NVIDIA'), PyTorch: applied('pytorch'), Apache: 1, 'dora-rs': 1, foo: 1 });
   assert(!rows.some(r => /other/.test(r.label)));
   const counts = rows.map(r => r.merged);
   assert.deepStrictEqual(counts, [...counts].sort((a, b) => b - a), 'most merged first');
@@ -21,8 +21,8 @@ test('the table has DeepMind, NVIDIA and Qwen Code rows in that order, one row f
   const rows = tally(['QwenLM/qwen-code', 'nasa/fprime', '<o>/x']), bugs = ['NVIDIA/warp', 'tensorflow/tensorflow', 'pytorch/rl'];
   const block = render(rows, '2026-11-13', bugs);
   const got = [...block.matchAll(/<tr data-prs="\d+"><td class="orgs">(.*?)<\/td>(.*?)<\/tr>/g)].map(([, n, c]) => [n.replace(/<[^>]*>/g, ''), ...[...c.matchAll(/<span class="t">(\d+)</g)].map(m => +m[1])]);
-  const dm = APPLIED.filter(s => s.startsWith('google-deepmind/')).length, nv = APPLIED.filter(s => s.startsWith('NVIDIA/')).length;
-  assert.deepStrictEqual(got, [['Google DeepMind', dm, 0, dm], ['NVIDIA', nv, 1, nv + 1], ['Qwen Code', 1, 0, 1], [OTHERS, 2, 2, 4]]);
+  const dm = APPLIED.filter(s => s.startsWith('google-deepmind/')).length, nv = APPLIED.filter(s => s.startsWith('NVIDIA/')).length, other = APPLIED.length - dm - nv;
+  assert.deepStrictEqual(got, [['Google DeepMind', dm, 0, dm], ['NVIDIA', nv, 1, nv + 1], ['Qwen Code', 1, 0, 1], [OTHERS, 2 + other, 2, 4 + other]]);
   assert.strictEqual(TOP.length + 1, got.length);
   const total = 3 + APPLIED.length;
   assert.match(block, new RegExp(`<span class="t">total</span></td><td class="num"><span class="t">${total}</span></td><td class="num"><span class="t">3</span></td><td class="num"><span class="t">${total + 3}</span>`));
