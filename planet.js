@@ -34,17 +34,29 @@ const isLand = (lat, lon) => {
 };
 // Cloud layer. Open-Meteo sets how much of each 7.5 degree cell is cloudy and rainy; this noise only draws the edges inside a cell.
 // Texture cells fill in as they first face the camera, so the noise never holds up first paint.
-const MW = 384, MH = 192, cloud = new Float32Array(MW * MH).fill(-1);
+const MW = 384, MH = 192, cloud = new Float32Array(MW * MH).fill(-1), relief = new Float32Array(MW * MH).fill(-1);
 function cloudAt(j, i) {
   const k = j * MW + i;
   if (cloud[k] < 0) {
-    const lat = (j / MH - .5) * Math.PI, cl = Math.cos(lat), lon = i / MW * 2 * Math.PI;
-    cloud[k] = fbm(cl * Math.sin(lon) * 3 + 9, Math.sin(lat) * 7 + 2, cl * Math.cos(lon) * 3 + 5, 4);
+    const lat = (j / MH - .5) * Math.PI, cl = Math.cos(lat), sy = Math.sin(lat), lon = i / MW * 2 * Math.PI;
+    const sx = cl * Math.sin(lon), sz = cl * Math.cos(lon);
+    // Domain-warped 3D noise turns zonal strips into organic weather swirls without latitude stretching.
+    const wx = fbm(sx * 2.4 + 4.1, sy * 2.8 + 1.3, sz * 2.4 + 7.2, 3);
+    const wz = fbm(sx * 2.4 + 8.7, sy * 2.8 + 5.4, sz * 2.4 + 2.9, 3);
+    cloud[k] = fbm(sx * 3.6 + wx * 1.4 + 9, sy * 4.2 + 2, sz * 3.6 + wz * 1.4 + 5, 4);
   }
   return cloud[k];
 }
+function terrainAt(j, i) {
+  const k = j * MW + i;
+  if (relief[k] < 0) {
+    const lat = (j / MH - .5) * Math.PI, cl = Math.cos(lat), lon = i / MW * 2 * Math.PI;
+    relief[k] = fbm(cl * Math.sin(lon) * 4.5 + 3.2, Math.sin(lat) * 4.5 + 1.7, cl * Math.cos(lon) * 4.5 + 6.4, 3);
+  }
+  return relief[k];
+}
 // The texture's area-weighted deciles, measured once, so that cover c% leaves c% of the sphere above its threshold.
-const DECILES = [.168, .364, .414, .45, .482, .51, .539, .569, .604, .652, .893];
+const DECILES = [.1186, .368, .4187, .4551, .4883, .5183, .5477, .577, .6087, .6505, .8663];
 const threshold = pct => { const x = (100 - pct) / 10, i = Math.min(9, Math.floor(x)); return DECILES[i] + (DECILES[i + 1] - DECILES[i]) * (x - i); };
 const FORECAST = 'https://raw.githubusercontent.com/Nas01010101/ascii-earth-forecast/data/';
 const RAIN_TENTHS = 2; // 0.2 mm/h.
@@ -82,9 +94,9 @@ function coverFrom(clouds, wet, gr, gc) {
 
 // Text stays grey and stars pale yellow; colour belongs to the planet, plus one mark per city: amber Montréal, pink Kyoto, violet Casablanca.
 const RAMP = '.:-=+*#%@', GLYPHS = RAMP + '|';
-// Indices 14 to 19 are land and sea seen through cloud: the surface's ink, a little paler.
-const INKS = ['#3a3a3a', '#666', '#969696', '#c8c8c8', '#f2f2f2', '#17406f', '#20609f', '#3a8ad0', '#6cb6ea', '#2f5f3c', '#4a8a4f', '#7bb35f', '#b9cf78', '#ffb347', '#4f7a58', '#6d9f70', '#9cc28a', '#3f6a95', '#5d8bb8', '#86b2dc', '#ff7ac6', '#b48cff', '#ffd2a1', '#4a4636', '#7f7756', '#b8ad80', '#ece2b4'];
-const OCEAN = 5, LAND = 9, HERE = 13, CLOUD_LAND = 14, CLOUD_SEA = 17, WARM = 22, SKY = 23, RIM = 1.1;
+// Indices 14 to 19 are land and sea seen through cloud; 27 to 31 are night sphere, sky/ice aura, ocean glint and highland earth.
+const INKS = ['#3a3a3a', '#666', '#969696', '#c8c8c8', '#f2f2f2', '#17406f', '#20609f', '#3a8ad0', '#6cb6ea', '#2f5f3c', '#4a8a4f', '#7bb35f', '#b9cf78', '#ffb347', '#4f7a58', '#6d9f70', '#9cc28a', '#3f6a95', '#5d8bb8', '#86b2dc', '#ff7ac6', '#b48cff', '#ffd2a1', '#4a4636', '#7f7756', '#b8ad80', '#ece2b4', '#122742', '#1f3d2b', '#9ad0f5', '#b8e3fa', '#9fa85b'];
+const OCEAN = 5, LAND = 9, HERE = 13, CLOUD_LAND = 14, CLOUD_SEA = 17, WARM = 22, SKY = 23, NIGHT_SEA = 27, NIGHT_LAND = 28, ICE_SKY = 29, GLINT = 30, HIGHLAND = 31, RIM = 1.1;
 // SKY to SKY + 3 are star inks, dimmest first: grey with a little yellow in it.
 // The cities of cities.js, in its order; HERE stays Montréal's ink, which the page's CSS also uses.
 const MARKS = [
@@ -94,38 +106,53 @@ const MARKS = [
 ];
 const DOT = 0, COLON = 1, DASH = 2, PLUS = 4, STAR = 5, PIPE = 9;
 
-const STREAKS = 24, STREAK = .2;
-// Texture depth above the cover threshold where a cloud stops being an edge, and where it is fully dense.
-const CLOUD_EDGE = .04, CLOUD_CORE = .14;
-// ':', '+', '*': round, light glyphs, so cloud reads as puffs over the heavy glyphs of the land.
-const CLOUD_GLYPHS = [1, 4, 5];
+const STREAKS = 26, STREAK = .11;
+// Texture depth above the cover threshold where a cloud stops being a sheer veil, and where it reaches dense core.
+const CLOUD_EDGE = .065, CLOUD_CORE = .22;
+// Soft translucent glyphs build up from wisps ('.', ':') to dense cloud cores ('+', '*'), letting geography breathe underneath.
+const CLOUD_GLYPHS = [DOT, COLON, PLUS, STAR];
 const level = (s, n) => Math.min(n - 1, Math.floor(s * n));
 // One cell of the planet as glyph * 256 + ink, or -1 for no glyph.
-function surface(lat, lon, shade) {
+function surface(lat, lon, shade, glint = 0) {
   const ground = isLand(lat, lon);
-  // The night side hides the stars behind it, which keeps it a solid ball; faint land keeps it a planet while the camera passes.
-  if (shade < .05) return ground ? LAND : -1;
+  // Subtle dark sea and dark land keep the night hemisphere a solid dark sphere instead of floating dots.
+  if (shade < .04) return DOT * 256 + (ground ? NIGHT_LAND : NIGHT_SEA);
   const v = Math.min(MH - 1, Math.floor((lat / Math.PI + .5) * MH)), u = Math.floor(((lon / (2 * Math.PI) + .5) % 1 + 1) % 1 * MW) % MW;
-  const n = cover ? cloudAt(v, u) : 0, cloudy = cover && n > cover[v * MW + u];
-  // Bands of the cloud noise, so the rain streaks stay put as the camera turns.
-  if (cloudy && rain && rain[v * MW + u] && (n * STREAKS + .5) % 1 < STREAK) return PIPE * 256 + OCEAN + 2 + level(shade, 2);
-  if (Math.abs(lat) > (ground ? 68 : 78) * RAD) return (4 + level(shade, 4)) * 256 + 2 + level(shade, 3);
+  const n = cover ? cloudAt(v, u) : 0, tr = terrainAt(v, u), cloudy = cover && n > cover[v * MW + u];
+  // Rain streaks stay delicate and anchored to the cloud noise as the camera turns.
+  if (cloudy && rain && rain[v * MW + u] && (n * STREAKS + .5) % 1 < STREAK) return PIPE * 256 + OCEAN + 1 + level(shade, 2);
+  // Modulated polar boundary avoids a straight horizontal cut across high latitudes.
+  if (Math.abs(lat) > ((ground ? 67 : 76) + 7 * (tr - .5)) * RAD) {
+    const iceInk = shade > .68 ? 4 : shade > .35 ? ICE_SKY : 2;
+    return (3 + level(shade, 4)) * 256 + iceInk;
+  }
   if (cloudy) {
-    // How far the texture is above the cover threshold: a cloud's thin edge only pales the surface, so a coast still reads through it,
-    // and further in it is its own white layer, denser and brighter towards the middle.
     const depth = n - cover[v * MW + u];
     if (depth < CLOUD_EDGE) return ground ? (3 + level(shade, 4)) * 256 + CLOUD_LAND + level(shade, 3) : level(shade, 2) * 256 + CLOUD_SEA + level(shade, 3);
     const k = Math.min(1, (depth - CLOUD_EDGE) / (CLOUD_CORE - CLOUD_EDGE));
-    return CLOUD_GLYPHS[level(k, 3)] * 256 + 2 + level(shade * (.55 + .45 * k), 3);
+    const bright = k * (.4 + .6 * shade);
+    const ink = bright > .68 ? 4 : bright > .36 ? 3 : shade > .38 ? ICE_SKY : shade > .16 ? 2 : 1;
+    return CLOUD_GLYPHS[level(k, 4)] * 256 + ink;
   }
-  if (ground) return (3 + level(shade, 5)) * 256 + LAND + level(shade, 4);
-  // Sea stops at ':' and its darker blues, so it never takes the glyphs or the brightness that draw the continents.
-  return level(shade, 2) * 256 + OCEAN + level(shade, 3);
+  if (ground) {
+    if (shade < .14) return COLON * 256 + (tr > .52 ? LAND : NIGHT_LAND);
+    const ink = tr > .57 && shade > .42 ? HIGHLAND : LAND + level(shade * (.82 + .18 * tr), 4);
+    return (3 + level(shade * (.84 + .16 * tr), 5)) * 256 + ink;
+  }
+  // Ocean catches a crisp specular sparkle near the sun reflection; elsewhere it stays calm '.' and ':' blues.
+  if (glint > .68) return PLUS * 256 + GLINT;
+  if (glint > .42) return COLON * 256 + ICE_SKY;
+  if (shade < .12) return DOT * 256 + OCEAN;
+  return level(shade, 2) * 256 + OCEAN + level(shade, 4);
 }
-// The disc's edge as glyph * 256 + ink, or -1: a ring all the way round so the night side keeps its outline, and the atmosphere past it only on the lit side.
+// Luminous blue Rayleigh rim on the sunlit limb, fading through twilight into a quiet dark edge on the night side.
 function limb(r, glow, ry) {
-  if (r < Math.min(RIM, 1 + 1 / ry)) return PLUS * 256 + OCEAN + (glow > .2 ? 3 : 2);
-  return r < RIM && glow > .1 ? DOT * 256 + OCEAN + (glow > .6 ? 3 : 2) : -1;
+  if (r < Math.min(RIM, 1 + .95 / ry)) {
+    if (glow <= -.15) return DOT * 256 + NIGHT_SEA;
+    if (glow <= .15) return (glow > 0 ? COLON : DOT) * 256 + OCEAN + (glow > .02 ? 2 : 1);
+    return (glow > .45 ? PLUS : COLON) * 256 + (glow > .6 ? ICE_SKY : OCEAN + 3);
+  }
+  return r < RIM && glow > .18 ? DOT * 256 + (glow > .55 ? ICE_SKY : OCEAN + 2) : -1;
 }
 // Canvas glyph size in CSS pixels. It grows with the text on large screens.
 const glyphSize = (width, rem) => (width < 700 ? 6 : 9 * Math.max(1, rem / 14));
