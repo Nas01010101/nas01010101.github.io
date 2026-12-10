@@ -93,14 +93,14 @@ a:focus-visible{outline:1px solid var(--fg);outline-offset:2px}
         <tr><td class="role"><span class="t m">Biostats intern</span></td><td><span class="t"><a href="https://www.chumontreal.qc.ca/crchum">CHUM Research Centre</a></span></td></tr>
       </table>
       <!-- prs:start -->
-      <p class="pr" data-prs="38"><span class="t m">open-source contributions</span><br><span class="t m">updated 2026-12-06</span></p>
+      <p class="pr" data-prs="40"><span class="t m">open-source contributions</span><br><span class="t m">updated 2026-12-10</span></p>
       <table class="gap">
         <tr><td></td><td class="num"><span class="t m">merged<br>PRs</span></td><td class="num"><span class="t m">issues</span></td><td class="num"><span class="t m">total</span></td></tr>
-        <tr data-prs="12"><td class="orgs"><span class="t"><a href="https://github.com/search?q=author%3ANas01010101+org%3Agoogle-deepmind&amp;type=pullrequests">Google DeepMind</a></span></td><td class="num"><span class="t">12</span></td><td class="num"><span class="t">11</span></td><td class="num"><span class="t">23</span></td></tr>
+        <tr data-prs="14"><td class="orgs"><span class="t"><a href="https://github.com/search?q=author%3ANas01010101+org%3Agoogle-deepmind&amp;type=pullrequests">Google DeepMind</a></span></td><td class="num"><span class="t">14</span></td><td class="num"><span class="t">11</span></td><td class="num"><span class="t">25</span></td></tr>
         <tr data-prs="3"><td class="orgs"><span class="t"><a href="https://github.com/search?q=author%3ANas01010101+org%3ANVIDIA&amp;type=pullrequests">NVIDIA</a></span></td><td class="num"><span class="t">3</span></td><td class="num"><span class="t">3</span></td><td class="num"><span class="t">6</span></td></tr>
         <tr data-prs="8"><td class="orgs"><span class="t"><a href="https://github.com/search?q=author%3ANas01010101+org%3AQwenLM&amp;type=pullrequests">Qwen Code</a></span></td><td class="num"><span class="t">8</span></td><td class="num"><span class="t">1</span></td><td class="num"><span class="t">9</span></td></tr>
-        <tr data-prs="15"><td class="orgs"><span class="t m">TensorFlow, PyTorch, NASA, Apache and others</span></td><td class="num"><span class="t">15</span></td><td class="num"><span class="t">23</span></td><td class="num"><span class="t">38</span></td></tr>
-        <tr><td><span class="t">total</span></td><td class="num"><span class="t">38</span></td><td class="num"><span class="t">38</span></td><td class="num"><span class="t">76</span></td></tr>
+        <tr data-prs="15"><td class="orgs"><span class="t m">TensorFlow, PyTorch, NASA, Apache and others</span></td><td class="num"><span class="t">15</span></td><td class="num"><span class="t">24</span></td><td class="num"><span class="t">39</span></td></tr>
+        <tr><td><span class="t">total</span></td><td class="num"><span class="t">40</span></td><td class="num"><span class="t">39</span></td><td class="num"><span class="t">79</span></td></tr>
       </table>
       <!-- prs:end -->
       <!-- Every Tuesday: add the paper at the top of reading.js. -->
@@ -244,9 +244,11 @@ function drawPlanet(x, y, R, t) {
         if (edge >= 0) { g[i] = edge >> 8; c[i] = edge & 255; }
         continue;
       }
-      const z = Math.sqrt(1 - r2), shade = smooth(-.12, .62, dx * Sx + ny * Sy + z * Sz) * (.62 + .38 * z);
+      const z = Math.sqrt(1 - r2), nd = dx * Sx + ny * Sy + z * Sz, diff = smooth(-.10, .96, nd);
+      const shade = Math.pow(diff, .8) * (.44 + .56 * Math.pow(z, .55));
+      const glint = nd > 0 ? Math.pow(Math.max(0, 2 * nd * z - Sz), 9) * diff : 0;
       const qx = dx * ct - ny * st, qy = dx * st + ny * ct, ey = qy * cp + z * sp, ez = z * cp - qy * sp;
-      const cell = surface(Math.asin(Math.max(-1, Math.min(1, ey))), Math.atan2(qx, ez) + view, shade);
+      const cell = surface(Math.asin(Math.max(-1, Math.min(1, ey))), Math.atan2(qx, ez) + view, shade, glint);
       g[i] = cell >> 8;
       if (cell >= 0) c[i] = cell & 255;
     }

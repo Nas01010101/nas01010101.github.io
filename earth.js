@@ -79,11 +79,12 @@ function drawPlanet(T) {
         if (edge >= 0) { g[i] = edge >> 8; c[i] = edge & 255; }
         continue;
       }
-      const z = Math.sqrt(1 - r2), ey = ny * cp + z * sp, ez = z * cp - ny * sp;
-      const lit = smooth(-.12, .62, dx * Sx + ny * Sy + z * Sz) * (.62 + .38 * z);
+      const z = Math.sqrt(1 - r2), ey = ny * cp + z * sp, ez = z * cp - ny * sp, nd = dx * Sx + ny * Sy + z * Sz;
+      const diff = smooth(-.10, .96, nd), lit = Math.pow(diff, .8) * (.44 + .56 * Math.pow(z, .55));
       // The night side draws no cloud, and the weather view has to show all of it.
       const shade = showDots ? lit : Math.max(lit, NIGHT_LIGHT);
-      const cell = surface(Math.asin(Math.max(-1, Math.min(1, ey))), Math.atan2(dx, ez) + view.yaw, shade);
+      const glint = showDots && nd > 0 ? Math.pow(Math.max(0, 2 * nd * z - Sz), 9) * diff : 0;
+      const cell = surface(Math.asin(Math.max(-1, Math.min(1, ey))), Math.atan2(dx, ez) + view.yaw, shade, glint);
       g[i] = cell >> 8;
       if (cell >= 0) c[i] = cell & 255;
     }
@@ -105,16 +106,22 @@ function drawDots(T) {
   orbitCtx.clearRect(0, 0, orbitCv.width, orbitCv.height);
   if (!orb) return;
   const spin = gmst(T) + view.yaw, cs = Math.cos(spin), sn = Math.sin(spin), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), R = radius();
+  const sun = subsolar(T), ra = sun.lon + spin - view.yaw, ux = Math.cos(sun.dec) * Math.cos(ra), uy = Math.cos(sun.dec) * Math.sin(ra), uz = Math.sin(sun.dec);
   const size = Math.max(1, dpr * (W < 700 ? .5 : .75));
   orbitCtx.fillStyle = W < 700 ? 'rgba(255,255,255,.38)' : 'rgba(255,255,255,.6)';
   orbitCtx.beginPath();
+  const shadow = new Path2D();
   for (let i = 0; i < orb.n; i++) {
-    const a = pos[i * 3], b = pos[i * 3 + 1], e = pos[i * 3 + 2], ez = a * cs + b * sn, qx = b * cs - a * sn;
+    const a = pos[i * 3], b = pos[i * 3 + 1], e = pos[i * 3 + 2], r2 = a * a + b * b + e * e;
+    if (r2 <= 1) continue;
+    const d = a * ux + b * uy + e * uz, dark = d < 0 && r2 - d * d < 1;
+    const ez = a * cs + b * sn, qx = b * cs - a * sn;
     const sy = e * cp - ez * sp, sz = e * sp + ez * cp, flat = qx * qx + sy * sy, x = W / 2 + R * qx, y = H / 2 - R * sy;
-    if ((sz < 0 && flat < 1) || a * a + b * b + e * e <= 1 || x < 0 || x > W || y < 0 || y > H) continue;
-    orbitCtx.rect(x * dpr, y * dpr, size, size);
+    if ((sz < 0 && flat < 1) || x < 0 || x > W || y < 0 || y > H) continue;
+    (dark ? shadow : orbitCtx).rect(x * dpr, y * dpr, size, size);
   }
   orbitCtx.fill();
+  orbitCtx.save(); orbitCtx.globalAlpha = .18; orbitCtx.fill(shadow); orbitCtx.restore();
 }
 
 function drawScale() {
