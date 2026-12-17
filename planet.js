@@ -95,7 +95,9 @@ function coverFrom(clouds, wet, gr, gc) {
 // Text stays grey and stars pale yellow; colour belongs to the planet, plus one mark per city: amber Montréal, pink Kyoto, violet Casablanca.
 const RAMP = '.:-=+*#%@', GLYPHS = RAMP + '|';
 // Indices 14 to 19 are land and sea seen through cloud; 27 to 31 are night sphere, sky/ice aura, ocean glint and highland earth.
-const INKS = ['#3a3a3a', '#666', '#969696', '#c8c8c8', '#f2f2f2', '#17406f', '#20609f', '#3a8ad0', '#6cb6ea', '#2f5f3c', '#4a8a4f', '#7bb35f', '#b9cf78', '#ffb347', '#4f7a58', '#6d9f70', '#9cc28a', '#3f6a95', '#5d8bb8', '#86b2dc', '#ff7ac6', '#b48cff', '#ffd2a1', '#4a4636', '#7f7756', '#b8ad80', '#ece2b4', '#122742', '#1f3d2b', '#9ad0f5', '#b8e3fa', '#9fa85b'];
+const INKS = ['#3a3a3a', '#666', '#969696', '#c8c8c8', '#f2f2f2', '#17406f', '#20609f', '#3a8ad0', '#6cb6ea', '#2f5f3c', '#4a8a4f', '#7bb35f', '#b9cf78', '#ffb347', '#4f7a58', '#6d9f70', '#9cc28a', '#3f6a95', '#5d8bb8', '#86b2dc', '#ff7ac6', '#b48cff', '#ffd2a1', '#4a4636', '#7f7756', '#b8ad80', '#ece2b4', '#122742', '#1f3d2b', '#9ad0f5', '#b8e3fa', '#9fa85b', '#8a5a28', '#d08a3c', '#ffc46b', '#fff0c8', '#1d6b4b', '#3ccf8a', '#a6ffd6', '#6a4bb0', '#c58cff', '#1d2f4a', '#2c4260', '#7d4a3c', '#d48a5e'];
+// 32 to 35 are city lights, dimmest first; then aurora green and violet, cloud at night, and cloud at sunset. night.js draws the first three.
+const LAMP = 32, CURTAIN = 36, VIOLET = 39, NIGHT_CLOUD = 41, DUSK = 43, TWILIGHT = .11;
 const OCEAN = 5, LAND = 9, HERE = 13, CLOUD_LAND = 14, CLOUD_SEA = 17, WARM = 22, SKY = 23, NIGHT_SEA = 27, NIGHT_LAND = 28, ICE_SKY = 29, GLINT = 30, HIGHLAND = 31, RIM = 1.1;
 // SKY to SKY + 3 are star inks, dimmest first: grey with a little yellow in it.
 // The cities of cities.js, in its order; HERE stays Montréal's ink, which the page's CSS also uses.
@@ -104,7 +106,7 @@ const MARKS = [
   { name: 'Kyoto', lat: 35.01 * RAD, lon: 135.77 * RAD, ink: 20 },
   { name: 'Casablanca', lat: 33.57 * RAD, lon: -7.59 * RAD, ink: 21 },
 ];
-const DOT = 0, COLON = 1, DASH = 2, PLUS = 4, STAR = 5, PIPE = 9;
+const DOT = 0, COLON = 1, DASH = 2, PLUS = 4, STAR = 5, PIPE = 9, LAMP_GLYPHS = [DOT, COLON, STAR, STAR];
 
 const STREAKS = 26, STREAK = .11;
 // Texture depth above the cover threshold where a cloud stops being a sheer veil, and where it reaches dense core.
@@ -115,10 +117,13 @@ const level = (s, n) => Math.min(n - 1, Math.floor(s * n));
 // One cell of the planet as glyph * 256 + ink, or -1 for no glyph.
 function surface(lat, lon, shade, glint = 0) {
   const ground = isLand(lat, lon);
-  // Subtle dark sea and dark land keep the night hemisphere a solid dark sphere instead of floating dots.
-  if (shade < .04) return DOT * 256 + (ground ? NIGHT_LAND : NIGHT_SEA);
   const v = Math.min(MH - 1, Math.floor((lat / Math.PI + .5) * MH)), u = Math.floor(((lon / (2 * Math.PI) + .5) % 1 + 1) % 1 * MW) % MW;
   const n = cover ? cloudAt(v, u) : 0, tr = terrainAt(v, u), cloudy = cover && n > cover[v * MW + u];
+  // Cities come on through twilight, and cloud over one dims it.
+  const lamp = shade < TWILIGHT ? lampAt(lat, lon) * (1 - .7 * shade / TWILIGHT) * (cloudy ? .6 : 1) : 0;
+  if (lamp > .035) { const k = level(Math.pow(lamp, .62) * 1.15, 4); return LAMP_GLYPHS[k] * 256 + LAMP + k; }
+  // Subtle dark sea, land and cloud keep the night hemisphere a solid dark sphere instead of floating dots.
+  if (shade < .04) return cloudy ? (n - cover[v * MW + u] > CLOUD_EDGE ? COLON * 256 + NIGHT_CLOUD + 1 : DOT * 256 + NIGHT_CLOUD) : DOT * 256 + (ground ? NIGHT_LAND : NIGHT_SEA);
   // Rain streaks stay delicate and anchored to the cloud noise as the camera turns.
   if (cloudy && rain && rain[v * MW + u] && (n * STREAKS + .5) % 1 < STREAK) return PIPE * 256 + OCEAN + 1 + level(shade, 2);
   // Modulated polar boundary avoids a straight horizontal cut across high latitudes.
@@ -130,6 +135,7 @@ function surface(lat, lon, shade, glint = 0) {
     const depth = n - cover[v * MW + u];
     if (depth < CLOUD_EDGE) return ground ? (3 + level(shade, 4)) * 256 + CLOUD_LAND + level(shade, 3) : level(shade, 2) * 256 + CLOUD_SEA + level(shade, 3);
     const k = Math.min(1, (depth - CLOUD_EDGE) / (CLOUD_CORE - CLOUD_EDGE));
+    if (shade < TWILIGHT) return CLOUD_GLYPHS[level(k, 4)] * 256 + DUSK + (shade > .07 && k > .3 ? 1 : 0);
     const bright = k * (.4 + .6 * shade);
     const ink = bright > .68 ? 4 : bright > .36 ? 3 : shade > .38 ? ICE_SKY : shade > .16 ? 2 : 1;
     return CLOUD_GLYPHS[level(k, 4)] * 256 + ink;

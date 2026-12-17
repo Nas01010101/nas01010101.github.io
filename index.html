@@ -114,6 +114,7 @@ a:focus-visible{outline:1px solid var(--fg);outline-offset:2px}
 </main>
 <script src="orbits.js"></script>
 <script src="planet.js"></script>
+<script src="night.js"></script>
 <script src="cities.js"></script>
 <script src="reading.js"></script>
 <script>
@@ -231,17 +232,21 @@ const toScreen = (qx, ey, ez) => {
   return [qx * COS_LEAN + qy * SIN_LEAN, qy * COS_LEAN - qx * SIN_LEAN, ey * SIN_PITCH + ez * COS_PITCH];
 };
 // Earth, sun and satellites sit where they really are right now; only the camera moves, once around in 4 minutes.
-const viewAt = (sun, t) => sun.lon + .65 - (t - 40) * 2 * Math.PI / 240;
+// It opens on the edge of night: the evening side, or the morning side in the hours when evening falls on the empty Pacific.
+const OPENING = Math.cos(subsolar(now()).lon + 4.8) > .75 ? -1.1 : 1.1;
+const viewAt = (sun, t) => sun.lon + OPENING - (t - 40) * 2 * Math.PI / 240;
 function drawPlanet(x, y, R, t) {
   const rx = R / cw, ry = R / ch, cx = x / cw, cy = y / ch;
   const ct = COS_LEAN, st = SIN_LEAN, cp = COS_PITCH, sp = SIN_PITCH;
   const sun = subsolar(now()), view = viewAt(sun, t);
   const [Sx, Sy, Sz] = toScreen(Math.cos(sun.dec) * Math.sin(sun.lon - view), Math.sin(sun.dec), Math.cos(sun.dec) * Math.cos(sun.lon - view));
+  const cam = { cl: ct, sl: st, cp, sp, Sx, Sy, Sz, yaw: view };
+  beginNight(cx, cy, rx, ry, cols, rows, cw, ch);
   for (let row = Math.max(0, Math.floor(cy - ry * RIM)); row <= Math.min(rows - 1, Math.ceil(cy + ry * RIM)); row++) {
     for (let col = Math.max(0, Math.floor(cx - rx * RIM)); col <= Math.min(cols - 1, Math.ceil(cx + rx * RIM)); col++) {
       const dx = (col + .5 - cx) / rx, ny = -(row + .5 - cy) / ry, r2 = dx * dx + ny * ny, i = row * cols + col;
       if (r2 >= 1) {
-        const r = Math.sqrt(r2), edge = limb(r, (dx * Sx + ny * Sy) / r, ry);
+        const r = Math.sqrt(r2), edge = r < RIM ? nightCell(limb(r, (dx * Sx + ny * Sy) / r, ry), col, row, dx, ny, cam, t) : -1;
         if (edge >= 0) { g[i] = edge >> 8; c[i] = edge & 255; }
         continue;
       }
@@ -249,11 +254,12 @@ function drawPlanet(x, y, R, t) {
       const shade = Math.pow(diff, .8) * (.44 + .56 * Math.pow(z, .55));
       const glint = nd > 0 ? Math.pow(Math.max(0, 2 * nd * z - Sz), 9) * diff : 0;
       const qx = dx * ct - ny * st, qy = dx * st + ny * ct, ey = qy * cp + z * sp, ez = z * cp - qy * sp;
-      const cell = surface(Math.asin(Math.max(-1, Math.min(1, ey))), Math.atan2(qx, ez) + view, shade, glint);
+      const cell = nightCell(surface(Math.asin(Math.max(-1, Math.min(1, ey))), Math.atan2(qx, ez) + view, shade, glint), col, row, dx, ny, cam, t);
       g[i] = cell >> 8;
       if (cell >= 0) c[i] = cell & 255;
     }
   }
+  endNight();
   // Each city, whenever it faces us, day or night.
   for (const { lat, lon, ink } of MARKS) {
     const [hx, hy, hz] = toScreen(Math.cos(lat) * Math.sin(lon - view), Math.sin(lat), Math.cos(lat) * Math.cos(lon - view));
@@ -336,6 +342,7 @@ function loop(n) {
   requestAnimationFrame(loop);
 }
 if (still) paint(); else requestAnimationFrame(loop);
+lightNight(cv, paint);
 // The planet stands without either file: a failed download only leaves the satellites or the clouds out.
 // The pipeline's elements are refreshed daily; the copy in this repo is the fallback.
 download(FORECAST + 'sats.bin').catch(() => download('sats.bin')).then(buf => {

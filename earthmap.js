@@ -251,7 +251,10 @@ function globeKey() {
   // Only Open-Meteo's frames carry rain.
   if (field.kind === 'meteo') item(inked('| ', INKS[OCEAN + 3]), 'rain');
   for (const { name, ink } of MARKS) item(inked('+ ', INKS[ink]), name);
-  item('dark side: night');
+  // Only what loaded, and the aurora only for the hour it was forecast for.
+  if (lamps && showDots) item(swatch(INKS[LAMP + 2]), 'dark side: city lights');
+  else item('dark side: night');
+  if (oval && showDots && !lead) item(swatch(INKS[CURTAIN + 1]), 'aurora, NOAA forecast (folds drawn)');
 }
 
 // What the satellite lines say follows the forecast's lead time.
@@ -395,4 +398,5 @@ new ResizeObserver(() => { fit(); fitMap(); mapTouch(); }).observe(document.docu
 new ResizeObserver(fit).observe(stage);
 new ResizeObserver(fitMap).observe(mapEl);
 addEventListener('resize', fit);
+lightNight(cv, () => { dirty = true; globeKey(); });
 applyLayer(); globeKey(); fit(); fitMap(); mapReadout(); mapSource(); mapTouch(); requestAnimationFrame(loop);

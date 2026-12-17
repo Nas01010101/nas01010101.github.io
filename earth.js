@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const cv = $('sky'), ctx = cv.getContext('2d'), orbitCv = $('orbit'), orbitCtx = orbitCv.getContext('2d', { alpha: true }), stage = $('stage');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ZOOM_MAX = 20000, SLICES = 15, SUN_MS = 30000, NIGHT_LIGHT = .2;
+const ZOOM_MAX = 20000, SLICES = 15, SUN_MS = 30000, AIR_MS = 130, NIGHT_LIGHT = .2;
 const view = { yaw: HERE_LON, pitch: 25 * RAD, zoom: 1 };
 const opened = now();
 
@@ -70,25 +70,28 @@ function drawPlanet(T) {
   drawStars();
   const R = radius(), rx = R / cw, ry = R / ch, cx = W / 2 / cw, cy = H / 2 / ch, cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
   const sun = subsolar(T), [Sx, Sy, Sz] = direction(sun.dec, sun.lon);
+  const cam = { cl: 1, sl: 0, cp, sp, Sx, Sy, Sz, yaw: view.yaw, calm: lead > 0 }, t = still ? 0 : performance.now() / 1000;
+  beginNight(cx, cy, rx, ry, cols, rows, cw, ch);
   for (let row = 0; row < rows; row++) {
     const ny = -(row + .5 - cy) / ry;
     for (let col = 0; col < cols; col++) {
       const dx = (col + .5 - cx) / rx, r2 = dx * dx + ny * ny, i = row * cols + col;
       if (r2 >= 1) {
-        const r = Math.sqrt(r2), edge = limb(r, (dx * Sx + ny * Sy) / r, ry);
+        const r = Math.sqrt(r2), edge = r < RIM ? nightCell(limb(r, (dx * Sx + ny * Sy) / r, ry), col, row, dx, ny, cam, t) : -1;
         if (edge >= 0) { g[i] = edge >> 8; c[i] = edge & 255; }
         continue;
       }
       const z = Math.sqrt(1 - r2), ey = ny * cp + z * sp, ez = z * cp - ny * sp, nd = dx * Sx + ny * Sy + z * Sz;
       const diff = smooth(-.10, .96, nd), lit = Math.pow(diff, .8) * (.44 + .56 * Math.pow(z, .55));
-      // The night side draws no cloud, and the weather view has to show all of it.
+      // The night side draws only faint cloud, and the weather view has to show all of it.
       const shade = showDots ? lit : Math.max(lit, NIGHT_LIGHT);
       const glint = showDots && nd > 0 ? Math.pow(Math.max(0, 2 * nd * z - Sz), 9) * diff : 0;
-      const cell = surface(Math.asin(Math.max(-1, Math.min(1, ey))), Math.atan2(dx, ez) + view.yaw, shade, glint);
+      const ground = surface(Math.asin(Math.max(-1, Math.min(1, ey))), Math.atan2(dx, ez) + view.yaw, shade, glint), cell = showDots ? nightCell(ground, col, row, dx, ny, cam, t) : ground;
       g[i] = cell >> 8;
       if (cell >= 0) c[i] = cell & 255;
     }
   }
+  endNight();
   for (const { lat, lon, ink } of MARKS) {
     const [hx, hy, hz] = direction(lat, lon);
     if (hz > 0) put(Math.floor(cx + hx * rx), Math.floor(cy - hy * ry), PLUS, ink);
@@ -127,6 +130,7 @@ function drawDots(T) {
 function drawScale() {
   // Close in, the planet is a wall of glyphs behind the dots, so it recedes as the zoom grows.
   cv.style.opacity = showDots ? Math.max(.3, 1 - .9 * Math.max(0, Math.log10(view.zoom / 2))).toFixed(2) : 1;
+  glow.style.opacity = showDots ? cv.style.opacity : 0;
   const shown = view.zoom > 2;
   $('scale').hidden = !shown;
   if (!shown) return;
@@ -147,7 +151,7 @@ function tick() {
     slice = (slice + 1) % SLICES;
   }
   const nowMs = performance.now();
-  if (dirty || (!still && nowMs - sunAt > SUN_MS)) { drawPlanet(S); drawScale(); sunAt = nowMs; }
+  if (dirty || (!still && nowMs - sunAt > (oval && showDots && !lead ? AIR_MS : SUN_MS))) { drawPlanet(S); drawScale(); sunAt = nowMs; }
   if (showDots && (dirty || !still)) drawDots(S);
   if (lead) fleetNote();
   drawMap();
